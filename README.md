@@ -8,6 +8,7 @@ A Chinese-language, full-stack list app built with Cloudflare Pages Functions an
 - D1-backed entries, tags, ordering, and theme settings.
 - Password-protected admin panel with signed, HttpOnly sessions.
 - Entry editing, deletion, ordering, bulk tag assignment, and bulk import.
+- One-click export of all entries as plain text or a styled, standalone HTML page.
 - Adjustable tag ordering, reflected in the public page section order.
 
 ## Project structure

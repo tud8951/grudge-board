@@ -70,7 +70,11 @@
       </form>
     </section>
     <div id="dashboard" hidden>
-      <div class="toolbar"><button id="logout" type="button">退出登录</button></div>
+      <div class="toolbar">
+        <button id="export-text" type="button">导出纯文本</button>
+        <button id="export-html" type="button">导出 HTML</button>
+        <button id="logout" type="button">退出登录</button>
+      </div>
       <section class="panel">
         <h2>主题设置</h2>
         <form id="theme-form" class="grid">
@@ -143,6 +147,121 @@
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
       })[char]);
     }
+    function exportSections() {
+      const entriesByTag = new Map();
+      for (const entry of entries) {
+        if (!entriesByTag.has(entry.tagId)) entriesByTag.set(entry.tagId, []);
+        entriesByTag.get(entry.tagId).push(entry);
+      }
+      const sections = tags
+        .map((tag) => ({ title: tag.name, entries: entriesByTag.get(tag.id) || [] }))
+        .filter((section) => section.entries.length > 0);
+      const untagged = entriesByTag.get(null) || [];
+      if (untagged.length) sections.push({ title: "未分类", entries: untagged });
+      return sections;
+    }
+    function exportFilename(extension) {
+      const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+      return `仇人榜-${timestamp}.${extension}`;
+    }
+    function downloadFile(filename, content, type) {
+      const url = URL.createObjectURL(new Blob([content], { type }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    function exportText() {
+      let number = 0;
+      const sections = exportSections();
+      const lines = [
+        "仇人榜",
+        `导出时间：${new Date().toLocaleString("zh-CN")}`,
+        `共 ${entries.length} 条记录`,
+        "",
+      ];
+      for (const section of sections) {
+        lines.push(`【${section.title}】`);
+        for (const entry of section.entries) {
+          lines.push(`${String(++number).padStart(2, "0")}. ${entry.name}`);
+          if (entry.description) {
+            lines.push(...entry.description.split(/\r?\n/).map((line) => `    ${line}`));
+          }
+        }
+        lines.push("");
+      }
+      downloadFile(exportFilename("txt"), `\uFEFF${lines.join("\n")}`, "text/plain;charset=utf-8");
+    }
+    function exportHtml() {
+      const settings = {
+        backgroundColor: /^#[0-9a-f]{6}$/i.test($("#background-color").value)
+          ? $("#background-color").value : "#000000",
+        textColor: /^#[0-9a-f]{6}$/i.test($("#text-color").value)
+          ? $("#text-color").value : "#ff0000",
+      };
+      const fontStacks = {
+        gothic: '"Noto Serif SC", serif',
+        handwritten: '"Ma Shan Zheng", "Noto Serif SC", serif',
+        serif: 'Georgia, "Noto Serif SC", serif',
+      };
+      const font = fontStacks[$("#font-style").value] || fontStacks.gothic;
+      let number = 0;
+      const sections = exportSections();
+      const content = entries.length
+        ? sections.map((section) => `
+          <section class="tag-section">
+            <h2 class="tag-title">${escapeHtml(section.title)}</h2>
+            ${section.entries.map((entry) => `
+              <article class="entry">
+                <span class="number">${String(++number).padStart(2, "0")}</span>
+                <div><h3>${escapeHtml(entry.name)}</h3>${entry.description ? `<p>${escapeHtml(entry.description)}</p>` : ""}</div>
+              </article>`).join("")}
+          </section>`).join("")
+        : '<div class="empty">暂无记录</div>';
+      const html = `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="${settings.backgroundColor}">
+  <title>仇人榜</title>
+  <style>
+    :root { color-scheme: dark; --bg: ${settings.backgroundColor}; --ink: ${settings.textColor}; --font: ${font}; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; color: var(--ink); background: var(--bg); font-family: var(--font); }
+    body::before { position: fixed; inset: 0; pointer-events: none; content: ""; opacity: .14; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.18'/%3E%3C/svg%3E"); }
+    header { position: relative; padding: 72px 24px 42px; text-align: center; border-bottom: 1px solid color-mix(in srgb, var(--ink) 35%, transparent); }
+    .eyebrow { margin: 0 0 15px; font: 11px/1.5 "Noto Serif SC", serif; letter-spacing: .48em; opacity: .72; }
+    h1 { margin: 0; font: 400 clamp(56px, 10vw, 104px)/1.1 "Ma Shan Zheng", var(--font); letter-spacing: .16em; text-shadow: 0 0 24px color-mix(in srgb, var(--ink) 32%, transparent); }
+    .subtitle { margin: 18px 0 0; font-size: 13px; letter-spacing: .22em; opacity: .72; }
+    main { position: relative; width: min(840px, calc(100% - 36px)); margin: 0 auto; padding: 48px 0 100px; }
+    .empty { padding: 48px 20px; border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent); text-align: center; letter-spacing: .15em; opacity: .66; }
+    .tag-section { margin: 0 0 40px; }
+    .tag-title { display: flex; align-items: center; gap: 14px; margin: 0 0 15px; font-size: 15px; font-weight: 600; letter-spacing: .28em; }
+    .tag-title::after { height: 1px; flex: 1; content: ""; background: color-mix(in srgb, var(--ink) 28%, transparent); }
+    .entry { display: grid; grid-template-columns: 46px 1fr; gap: 14px; padding: 18px 0 20px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 17%, transparent); }
+    .number { padding-top: 2px; font: 13px/1.6 "Noto Serif SC", serif; opacity: .5; }
+    .entry h3 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: .1em; }
+    .entry p { margin: 9px 0 0; color: color-mix(in srgb, var(--ink) 78%, white); font-size: 14px; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
+    footer { position: relative; padding: 24px; text-align: center; font-size: 11px; letter-spacing: .2em; opacity: .4; }
+    @media (max-width: 520px) { header { padding-top: 56px; } main { padding-top: 34px; } .entry h3 { font-size: 18px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <p class="eyebrow">私刑の記録 · PERSONAL RECORD</p>
+    <h1>仇人榜</h1>
+    <p class="subtitle">君子报仇，十年不晚</p>
+  </header>
+  <main>${content}</main>
+  <footer>THE LIST IS NEVER COMPLETE</footer>
+</body>
+</html>`;
+      downloadFile(exportFilename("html"), html, "text/html;charset=utf-8");
+    }
     async function loadData() {
       const data = await api("/api/public");
       tags = data.tags;
@@ -205,6 +324,14 @@
         $("#login-panel").hidden = false;
         notice("已退出登录");
       } catch (error) { notice(error.message); }
+    });
+    $("#export-text").addEventListener("click", () => {
+      try { exportText(); notice("纯文本数据已导出"); }
+      catch (error) { notice(`导出失败：${error.message}`); }
+    });
+    $("#export-html").addEventListener("click", () => {
+      try { exportHtml(); notice("HTML 页面已导出"); }
+      catch (error) { notice(`导出失败：${error.message}`); }
     });
     $("#theme-form").addEventListener("submit", async (event) => {
       event.preventDefault();
